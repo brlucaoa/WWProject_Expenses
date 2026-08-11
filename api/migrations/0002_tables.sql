@@ -3,16 +3,6 @@
 -- Convertido do script original em MySQL
 -- =============================================================================
 
--- Cria o banco apenas se ele ainda não existir
-IF NOT EXISTS (SELECT name FROM sys.databases WHERE name = N'ControleFinanceiroPessoal')
-BEGIN
-    CREATE DATABASE ControleFinanceiroPessoal;
-END
-GO
-
-USE ControleFinanceiroPessoal;
-GO
-
 -- -----------------------------------------------------------------------------
 -- TAB_Usuarios
 -- -----------------------------------------------------------------------------

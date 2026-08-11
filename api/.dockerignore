@@ -16,4 +16,3 @@ env
 .mypy_cache
 
 Dockerfile
-docker-compose.yml

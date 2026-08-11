@@ -2,6 +2,7 @@ import os
 from flask import Flask, jsonify, request
 from datetime import datetime
 import pyodbc
+import re
 from flask_cors import CORS
 
 app = Flask(__name__)
@@ -30,11 +31,193 @@ CORS(
 DB_CONFIG = {
     "server": os.environ["DB_HOST"],
     "database": os.environ["DB_NAME"],
+    "port": os.environ["DB_PORT"],
     "user": os.environ["DB_USER"],
     "password": os.environ["DB_PASSWORD"],
     "driver": os.getenv("DB_DRIVER", "{ODBC Driver 18 for SQL Server}"),
 }
+def conectar_servidor():
+    """
+    Conecta ao SQL Server sem selecionar um database.
+    Usado para verificar/criar o database.
+    """
 
+    conn_str = (
+        f"DRIVER={DB_CONFIG['driver']};"
+        f"SERVER={DB_CONFIG['server']},{DB_CONFIG['port']};"
+        f"UID={DB_CONFIG['user']};"
+        f"PWD={DB_CONFIG['password']};"
+        "TrustServerCertificate=yes;"
+    )
+
+    return pyodbc.connect(conn_str)
+
+def criar_database():
+    """
+    Cria o database caso ele não exista.
+    """
+
+    database = DB_CONFIG["database"]
+
+    conn = conectar_servidor()
+
+    # CREATE DATABASE não pode ser executado
+    # dentro de uma transação.
+    conn.autocommit = True
+
+    cursor = conn.cursor()
+
+    try:
+
+        cursor.execute(
+            """
+            SELECT name
+            FROM sys.databases
+            WHERE name = ?
+            """,
+            database
+        )
+
+        if cursor.fetchone():
+            print(f"[OK] Database '{database}' já existe.")
+            return
+
+        print(f"[CREATE] Criando database '{database}'...")
+
+        cursor.execute(
+            f"CREATE DATABASE [{database}]"
+        )
+
+        print(f"[OK] Database '{database}' criado.")
+
+    finally:
+
+        cursor.close()
+        conn.close()
+
+
+def conectar():
+    """
+    Conecta diretamente no database da aplicação.
+    """
+
+    conn_str = (
+        f"DRIVER={DB_CONFIG['driver']};"
+        f"SERVER={DB_CONFIG['server']},{DB_CONFIG['port']};"
+        f"DATABASE={DB_CONFIG['database']};"
+        f"UID={DB_CONFIG['user']};"
+        f"PWD={DB_CONFIG['password']};"
+        "TrustServerCertificate=yes;"
+    )
+
+    return pyodbc.connect(conn_str)
+
+
+def executar_sql(cursor, sql):
+    """
+    Executa um arquivo SQL que pode possuir
+    múltiplos batches separados por GO.
+
+    GO não é um comando SQL do SQL Server.
+    Ele é interpretado pelo SSMS/sqlcmd.
+    """
+
+    batches = re.split(
+        r"(?im)^\s*GO\s*(?:--.*)?$",
+        sql
+    )
+
+    for batch in batches:
+
+        batch = batch.strip()
+
+        if not batch:
+            continue
+
+        cursor.execute(batch)
+
+
+def executar_migrations():
+
+    # Primeiro garante que o database existe.
+    criar_database()
+
+    # Agora podemos conectar diretamente no database.
+    conn = conectar()
+    cursor = conn.cursor()
+
+    try:
+
+        migration_dir = os.path.join(
+            os.path.dirname(__file__),
+            "migrations"
+        )
+
+        if not os.path.exists(migration_dir):
+
+            print(
+                f"[ERRO] Pasta de migrations não encontrada: "
+                f"{migration_dir}"
+            )
+
+            return
+
+        arquivos = sorted(
+            arquivo
+            for arquivo in os.listdir(migration_dir)
+            if arquivo.lower().endswith(".sql")
+        )
+
+        print(
+            f"Migrations encontradas: {len(arquivos)}"
+        )
+
+        for arquivo in arquivos:
+
+            caminho = os.path.join(
+                migration_dir,
+                arquivo
+            )
+
+            print(
+                f"[EXEC] Executando migration: {arquivo}"
+            )
+
+            with open(
+                caminho,
+                "r",
+                encoding="utf-8"
+            ) as file:
+
+                sql = file.read()
+
+            # Executa o SQL separando os batches pelo GO.
+            executar_sql(cursor, sql)
+
+            conn.commit()
+
+            print(
+                f"[OK] Migration concluída: {arquivo}"
+            )
+
+        print(
+            "[OK] Todas as migrations foram executadas."
+        )
+
+    except Exception as error:
+
+        conn.rollback()
+
+        print(
+            f"[ERRO] Erro ao executar migration: {error}"
+        )
+
+        raise
+
+    finally:
+
+        cursor.close()
+        conn.close()
 
 def conectar():
     """Abre uma nova conexão com o SQL Server via pyodbc."""
@@ -47,6 +230,7 @@ def conectar():
         f"TrustServerCertificate=yes;"
     )
     return pyodbc.connect(conn_str)
+
 
 
 def dict_fetchall(cursor):
@@ -432,6 +616,7 @@ def excluir_despesa(id):
 
 
 if __name__ == "__main__":
+    executar_migrations()
     debug = os.getenv("DEBUG", "false").lower() in {"1", "true", "yes", "on"}
     app.run(
         host=os.getenv("HOST", "0.0.0.0"),

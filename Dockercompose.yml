@@ -1,0 +1,28 @@
+services:
+
+  frontend:
+    container_name: wwproject_frontend
+    image: wwprojectfront1.0.0
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+    networks:
+      - wwproject_network
+
+  backend:
+    container_name: wwproject_backend
+    image: wwprojectback1.0.0
+    restart: unless-stopped
+    expose:
+      - "5000:5000"
+    networks:
+      - wwproject_network
+    volumes:
+      - backend_data:/app/data
+
+volumes:
+  backend_data:
+
+networks:
+  wwproject_network:
+    driver: bridge

@@ -6,11 +6,20 @@ from flask_cors import CORS
 
 app = Flask(__name__)
 
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:8100,http://localhost:8080,http://localhost:5173",
+    ).split(",")
+    if origin.strip()
+]
+
 CORS(
     app,
     resources={
         r"/api/*": {
-            "origins": "http://localhost:8100"
+            "origins": CORS_ORIGINS
         }
     }
 )
@@ -19,10 +28,10 @@ CORS(
 # Configuração de conexão com o SQL Server
 # ---------------------------------------------------------------------------
 DB_CONFIG = {
-    "server": os.getenv("DB_HOST", "localhost"),
-    "database": os.getenv("DB_NAME", "ControleFinanceiroPessoal"),
-    "user": os.getenv("DB_USER", "sa"),
-    "password": os.getenv("DB_PASSWORD", "@elevor374"),
+    "server": os.environ["DB_HOST"],
+    "database": os.environ["DB_NAME"],
+    "user": os.environ["DB_USER"],
+    "password": os.environ["DB_PASSWORD"],
     "driver": os.getenv("DB_DRIVER", "{ODBC Driver 18 for SQL Server}"),
 }
 
@@ -423,4 +432,9 @@ def excluir_despesa(id):
 
 
 if __name__ == "__main__":
-    app.run(host="localhost", port=5000, debug=True)
+    debug = os.getenv("DEBUG", "false").lower() in {"1", "true", "yes", "on"}
+    app.run(
+        host=os.getenv("HOST", "0.0.0.0"),
+        port=int(os.getenv("PORT", "5000")),
+        debug=debug,
+    )
